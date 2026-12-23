@@ -11,6 +11,10 @@ document.documentElement.classList.toggle('asked', asked); document.documentElem
 const handheld = matchMedia('(max-width: 760px), (max-height: 500px)'); // same rule as the stylesheet
 const byId = Object.fromEntries(projects.map((p, i) => [p.id, { ...p, i }]));
 
+// The age in About counts itself: one more every 31 December at midnight in Algiers (UTC+1 all year).
+const age = () => { const t = new Date(Date.now() + 3600e3); $('#age').textContent = t.getUTCFullYear() - 2007 + (t.getUTCMonth() === 11 && t.getUTCDate() === 31 ? 1 : 0); };
+age(); setInterval(age, 30000);
+
 // ---------- words on the path ----------
 const big = (p) => `<p class="find${p.big.length > 6 ? ' long' : ''}"><b>${p.big}</b><span>${p.bigText}</span></p>`;
 const link = ([label, url], quiet) => `<a class="btn${quiet ? ' quiet' : ''}" href="${url}">${label}</a>`;
