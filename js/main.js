@@ -145,6 +145,8 @@ const shown = stops.map(() => -1);
 const lifted = []; // words close to the visitor get their own layer, so fading them does not mean redrawing them
 function words() { stops.forEach((s, i) => { const near = Math.abs(p - i) < 0.95; if (lifted[i] !== near) { lifted[i] = near; s.firstElementChild.style.willChange = near ? 'opacity' : ''; s.firstElementChild.lastElementChild.style.willChange = near && !handheld.matches ? 'transform' : ''; } const d = p - i, passing = flight && Math.abs(i - flight.from) > 0.4 && Math.abs(i - flight.to) > 0.4, a = passing ? 0 : Math.round((1 - smooth(0.24, 0.6, Math.abs(d))) * 100) / 100, key = a && a + d; if (shown[i] === key) return; shown[i] = key; const el = s.firstElementChild; el.style.opacity = a; el.style.visibility = a < 0.02 ? 'hidden' : 'visible'; if (!handheld.matches) el.lastElementChild.style.transform = calm ? '' : `translateY(${(-d * 46).toFixed(1)}px)`; }); }
 
+// Links to other sites open in a new tab, so the walk stays open behind them.
+document.addEventListener('click', (e) => { const a = e.target.closest?.('a[href^="http"]'); if (a && a.origin !== location.origin) { a.target = '_blank'; a.rel = 'noopener'; } }, true);
 document.addEventListener('click', (e) => {
   if (e.target.closest('[data-close]')) return leave();
   const b = e.target.closest('[data-open]'); if (b) return go({ sheet: b.dataset.open });
@@ -153,12 +155,15 @@ document.addEventListener('click', (e) => {
   if (e.target.classList.contains('sheet')) return leave();
   if (at === 2 && world && !openNow && !flight && !bare && !e.target.closest('.say, .sheet, .strip') && world.hits('projects', (e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2)) go({ sheet: 'projects' });
 });
+// Arrows, WASD and ZQSD all walk, on any keyboard layout. The position of the key counts too, for Arabic and other scripts.
+const KEYS = { arrowup: 1, arrowright: 1, w: 1, z: 1, d: 1, arrowdown: -1, arrowleft: -1, s: -1, a: -1, q: -1 }, SIDE = { arrowright: 1, d: 1, arrowleft: -1, a: -1, q: -1 };
+const way_ = (e, map) => (e.metaKey || e.ctrlKey || e.altKey ? 0 : map[e.key.toLowerCase()] || (/^[a-z]$/i.test(e.key) ? 0 : map[e.code.replace('Key', '').toLowerCase()]) || 0);
 addEventListener('keydown', (e) => {
-  if (openNow) { if (e.key === 'Escape') { e.preventDefault(); leave(); } if (openNow === 'projects' && current) { if (e.key === 'ArrowRight') turn(1); if (e.key === 'ArrowLeft') turn(-1); }
+  if (openNow) { if (e.key === 'Escape') { e.preventDefault(); leave(); } if (openNow === 'projects' && current) { const side = way_(e, SIDE); if (side) turn(side); }
     if (e.key === 'Tab') { const f = $$('a[href],button,input:not([type=hidden]):not([tabindex="-1"]),select,textarea', $(`#sheet-${openNow}`)).filter((x) => x.offsetParent), i = f.indexOf(document.activeElement); if (e.shiftKey ? i <= 0 : i === f.length - 1) { e.preventDefault(); f[e.shiftKey ? f.length - 1 : 0].focus(); } } return; }
-  if (e.metaKey || e.ctrlKey || e.altKey) return; const i = Math.round(pT); if (bare && e.key === 'Escape') return look(false); if (e.key === 'h') return look(!bare);
+  if (e.metaKey || e.ctrlKey || e.altKey) return; const i = Math.round(pT); if (bare && e.key === 'Escape') return look(false); const key = e.key.toLowerCase(), step = way_(e, KEYS); if (key === 'h') return look(!bare);
   // As in any world you walk through: up is forward, down is back. Holding or repeating a key never runs ahead of the walk.
-  if (e.key === 'ArrowUp' || e.key === 'ArrowRight') { e.preventDefault(); travel(Math.min(i + 1, Math.floor(p + 0.55) + 1)); } if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') { e.preventDefault(); travel(Math.max(i - 1, Math.ceil(p - 0.55) - 1)); } if (e.key === 'm') go({ sheet: 'map' });
+  if (step > 0) { e.preventDefault(); travel(Math.min(i + 1, Math.floor(p + 0.55) + 1)); } if (step < 0) { e.preventDefault(); travel(Math.max(i - 1, Math.ceil(p - 0.55) - 1)); } if (key === 'm') go({ sheet: 'map' });
 });
 // Tabbing to a link in another part of the path walks there.
 $('main').addEventListener('focusin', (e) => { const i = stops.indexOf(e.target.closest('.stop')); if (i >= 0 && Math.abs(i - pT) > 0.5 && e.target.matches(':focus-visible')) jump(i); });
@@ -211,7 +216,10 @@ quarry();
     let ratio, lastW = innerWidth, lastH = innerHeight; size(); ratio = world.dpr;
     addEventListener('resize', () => { if (innerWidth === lastW && touch && Math.abs(innerHeight - lastH) < 130) { measure(); return; } lastW = innerWidth; lastH = innerHeight; size(); });
     addEventListener('pointermove', (e) => e.pointerType === 'mouse' && world?.pointer((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2, true), { passive: true });
-    addEventListener('pointerdown', (e) => { if (!world || openNow) return; world.pointer((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2, true); requestAnimationFrame(() => world?.tap()); if (e.pointerType !== 'mouse') setTimeout(() => world?.pointer(0, 0, false), 1600); }, { passive: true });
+    const dip = (e) => { if (world && !openNow && e.button === 0 && !e.target.closest('a, button, input, .sheet')) world.touch((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2); };
+    addEventListener('click', (e) => { if (e.pointerType !== 'mouse') dip(e); }); // on a phone only a tap touches the water, never a scroll
+    world.onwater = (kind, k, pan) => audio.water(kind, k, pan);
+    addEventListener('pointerdown', (e) => { if (!world || openNow) return; world.pointer((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2, true); if (e.pointerType === 'mouse') dip(e); if (e.pointerType !== 'mouse') setTimeout(() => world?.pointer(0, 0, false), 1600); }, { passive: true });
     document.documentElement.addEventListener('pointerleave', () => world?.pointer(0, 0, false));
     forest.addEventListener('webglcontextlost', flat);
     const times = []; let last = performance.now(), count = -45, grass = 1, seen = 0;
@@ -219,7 +227,7 @@ quarry();
       if (!world) return; requestAnimationFrame(frame); const dt = clamp((now - last) / 1000, 0, 0.05), raw = now - last; last = now; if (document.hidden || openNow) return;
       pT = fromScroll(); if (calm) { if (!busy && Math.round(pT) !== p) mist(() => { p = Math.round(fromScroll()); }); } else walk(dt);
       words(); if (!flight && Math.abs(p - Math.round(p)) < 0.3) arrive(Math.round(p)); else if (flight && flight.t > 0.7) arrive(Math.round(flight.to));
-      world.update(p, dt, flight ? flight.lift : 0); audio.night = clamp((p - 3.6) / 1.4); world.render(0); placeSpirits(); if (++seen === 2) document.body.classList.add('alive');
+      world.update(p, dt, flight ? flight.lift : 0); audio.night = clamp((p - 3.6) / 1.4); audio.place = p; world.render(0); placeSpirits(); if (++seen === 2) document.body.classList.add('alive');
       if (raw < 200 && ++count > 0) { // the middle frame of 60 decides, so one hiccup never costs sharpness
         times[count - 1] = raw; if (count === 60) { count = 0; const ms = times.slice().sort((a, b) => a - b)[46]; if (ms > (touch ? 22 : 18.6) && ratio > 0.62) { ratio = Math.max(0.62, ratio * (ms > 38 ? 0.7 : 0.87)); if (grass > 0.4) world.thin((grass *= 0.78)); world.resize(forest.clientWidth, forest.clientHeight, ratio); } }
       }

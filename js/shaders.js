@@ -76,10 +76,11 @@ vec3 sway(vec3 p, float amt){
 
 // Everything that lies at the surface of the pond shares this: waves, what they mirror, and the glitter of the moon.
 const surface = /* glsl */ `
-uniform sampler2D uMirror; uniform vec2 uRes; uniform float uMir; uniform vec4 uRings[4];
+uniform sampler2D uMirror; uniform vec2 uRes; uniform float uMir; uniform vec4 uRings[9];
 float wave(vec2 p){ float t = uTime; return texture2D(uNoise, p * 0.045 + t * vec2(0.0052, 0.0034)).r * 0.9 + texture2D(uNoise, p * 0.13 - t * vec2(0.0061, 0.0108)).g * 0.34 + texture2D(uNoise, p * 0.41 + t * vec2(0.021, -0.013)).b * 0.085; }
 vec3 waveN(vec2 p, float far){ float e = 0.07 + far * 0.004, h = wave(p); vec2 n = vec2(wave(p + vec2(e, 0.0)) - h, wave(p + vec2(0.0, e)) - h) / e * 0.15; n *= mix(1.0, 0.55, smoothstep(8.0, 26.0, far));
-  for (int i = 0; i < 4; i++){ vec2 q = p - uRings[i].xy; float r = length(q), k = uRings[i].z; float w = sin((r - k * 1.5) * 11.0) * exp(-pow((r - k * 1.5) * 1.7, 2.0)) * exp(-k * 0.85) * uRings[i].w; n += q / max(r, 0.05) * w * 0.28; }
+  for (int i = 0; i < 9; i++){ float k = uRings[i].z; if (k > 5.0) continue; vec2 q = p - uRings[i].xy; float r = length(q), f = r - 0.12 - k * 0.98, e = f * 2.1 / (1.0 + k * 0.75); // the ring widens into many as it travels, short waves in front
+    n += q / max(r, 0.05) * sin(f * mix(9.0, 17.0, clamp(r / (k + 0.4), 0.0, 1.0))) * exp(-e * e) * exp(-k * 0.95) * uRings[i].w * 0.3; }
   return normalize(vec3(-n.x, 1.0, -n.y)); }
 vec3 mirrored(vec3 N, vec3 V, vec3 p){ vec3 R = reflect(-V, N); R.y = abs(R.y);
   if (uMir > 0.5) { vec2 uv = gl_FragCoord.xy / uRes; uv += vec2(N.x * 0.55, -N.z * 1.7) * 0.62; uv.y += 0.004; uv = clamp(uv, 0.003, 0.997); uv.x = 1.0 - uv.x; return 0.5 * (texture2D(uMirror, uv + vec2(0.0, 0.004)).rgb + texture2D(uMirror, uv - vec2(0.0, 0.004)).rgb); }
@@ -241,12 +242,14 @@ export const glsl = {
       float lap = d0 + (texture2D(uNoise, vP.xz * 0.6 + uTime * 0.012).g - 0.5) * 0.08; c += uSky * 0.35 * smoothstep(0.07, 0.03, lap) * smoothstep(-0.02, 0.02, lap);
       vec4 m = mistF(vP); gl_FragColor = vec4(mix(c, m.rgb, m.a * 0.8), smoothstep(-0.04, 0.05, d0)); }`,
 
-  koiV: `varying vec2 vUv; varying vec3 vP; uniform float uSwim; void main(){ vUv = uv; vec3 p = position; float t = 1.0 - uv.x; p.z += sin(uSwim * 5.2 - t * 4.2) * 0.17 * t * t + sin(uSwim * 5.2) * 0.012; vec4 w = modelMatrix * vec4(p, 1.0); vP = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
-  koiF: surface + `varying vec2 vUv; varying vec3 vP; uniform sampler2D uTex; uniform float uShade; void main(){
+  koiV: `varying vec2 vUv; varying vec3 vP; uniform float uSwim, uBend; void main(){ vUv = uv; vec3 p = position; float t = 1.0 - uv.x; p.z += -uBend * (t * t * 0.62 + (1.0 - t) * (1.0 - t) * 0.22) + sin(uSwim * 5.2 - t * 4.2) * 0.17 * t * t + sin(uSwim * 5.2) * 0.012; vec4 w = modelMatrix * vec4(p, 1.0); vP = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
+  koiF: surface + `varying vec2 vUv; varying vec3 vP; uniform sampler2D uTex; uniform float uShade, uDive; void main(){
       vec3 V = cameraPosition - vP; float far = length(V); V /= far; vec3 N = waveN(vP.xz, far); vec4 t = texture2D(uTex, vUv + N.xz * vec2(0.10, 0.16)); if (t.a < 0.2) discard;
-      if (uShade > 0.5) { gl_FragColor = vec4(0.0, 0.012, 0.014, t.a * 0.5); return; }
-      float y = (vUv.y - 0.5) * 2.0, back = sqrt(max(1.0 - y * y * 3.4, 0.0)); vec3 c = t.rgb * t.rgb * (uSky * 2.3 + uSun * (0.4 + 0.75 * back) + 0.2) * vec3(0.72, 0.95, 0.98);
-      float F = fresnel(N, V); c = mix(c, mirrored(N, V, vP), F * 0.85) + glitter(N, V, vP.xz) * 0.8; gl_FragColor = vec4(mist(c, vP), t.a * 0.88); }`,
+      if (uShade > 0.5) { gl_FragColor = vec4(0.0, 0.012, 0.014, t.a * (0.5 - 0.2 * uDive)); return; }
+      float y = (vUv.y - 0.5) * 2.0, back = sqrt(max(1.0 - y * y * 3.4, 0.0)); vec3 c = t.rgb * t.rgb * (uSky * 2.3 + uSun * (0.4 + 0.75 * back) + 0.2) * vec3(0.72, 0.95, 0.98) * exp(-uDive * vec3(2.1, 0.85, 0.75)) + vec3(0.0, 0.012, 0.015) * uDive;
+      float F = fresnel(N, V); c = mix(c, mirrored(N, V, vP), F * 0.85) + glitter(N, V, vP.xz) * 0.8; gl_FragColor = vec4(mist(c, vP), t.a * (0.88 - 0.36 * uDive)); }`,
+  dropV: `attribute vec4 aW; varying float vA; uniform float uPx; void main(){ vec4 v = viewMatrix * vec4(position, 1.0); vA = aW.z; gl_PointSize = clamp(uPx * aW.y / -v.z, 1.5, 40.0) * step(0.01, vA); gl_Position = projectionMatrix * v; }`,
+  dropF: `varying float vA; void main(){ vec2 q = gl_PointCoord * 2.0 - 1.0; float d = length(q); if (d > 1.0) discard; float glint = smoothstep(0.5, 0.1, length(q - vec2(0.2, -0.3))); gl_FragColor = vec4((uSky * (0.7 + 1.6 * d * d) * smoothstep(1.0, 0.8, d) + vec3(0.95, 1.0, 0.98) * glint * 1.5) * vA, 1.0); }`,
 
   padV: `varying vec3 vP, vN; varying vec2 vQ; varying float vS; void main(){ vec3 p = position; float r = length(p.xz) * 2.0; vS = fract(instanceMatrix[3].x * 3.7); p.y += smoothstep(0.8, 1.0, r) * 0.05 * (0.4 + vS) + sin(atan(p.z, p.x) * 5.0 + vS * 9.0) * 0.012 * r; vec4 w = instanceMatrix * vec4(p, 1.0); w.y += sin(uTime * 0.8 + w.x * 1.3) * 0.012 * (0.3 + r); vP = w.xyz; vN = normalize(mat3(instanceMatrix) * normalize(vec3(-p.x * 0.5 * r, 1.0, -p.z * 0.5 * r))); vQ = position.xz * 2.0; gl_Position = projectionMatrix * viewMatrix * w; }`,
   padF: `varying vec3 vP, vN; varying vec2 vQ; varying float vS; void main(){ float r = length(vQ), a = atan(vQ.y, vQ.x); vec4 n = texture2D(uNoise, vQ * 0.6 + vS); float vein = pow(abs(cos(a * 9.0 + n.r * 0.6)), 26.0) * smoothstep(0.02, 0.3, r) * (1.0 - r * 0.5) + pow(abs(cos(a * 27.0)), 30.0) * 0.4 * smoothstep(0.45, 0.8, r);
