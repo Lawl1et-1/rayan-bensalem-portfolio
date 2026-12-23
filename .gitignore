@@ -1,0 +1,9 @@
+# Netlify
+.netlify/
+
+# Editors and systems
+node_modules/
+__pycache__/
+.DS_Store
+Thumbs.db
+.vscode/

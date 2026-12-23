@@ -1,0 +1,51 @@
+<!doctype html><meta charset="utf-8"><title>Stone maker</title>
+<!-- Draws the blank stones in img/stones once. Run tools/stones.py after changing anything here. -->
+<script>
+const VERT = `#version 300 es
+in vec2 a; void main(){ gl_Position = vec4(a, 0.0, 1.0); }`;
+const FRAG = `#version 300 es
+precision highp float; out vec4 o; uniform vec2 uSize, uView; uniform float uSeed, uDpr, uPad, uMoss, uTone; uniform sampler2D uText;
+float hash(vec2 p){ vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+vec2 hash2(vec2 p){ return vec2(hash(p + 17.3), hash(p + 91.7)); }
+float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + 1.0), f.x), f.y); }
+float fb(vec2 p, int n){ float s = 0.0, a = 0.5, t = 0.0; for (int i = 0; i < 6; i++){ if (i >= n) break; s += a * vn(p); t += a; a *= 0.55; p = mat2(1.62, 1.17, -1.17, 1.62) * p + 7.1; } return s / t - 0.5; }
+vec4 cells(vec2 p){ vec2 g = floor(p), f = p - g, id = vec2(0); float a = 9.0, b = 9.0; for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++){ vec2 c = vec2(x, y), q = c + hash2(g + c + uSeed) - f; float d = dot(q, q); if (d < a) { b = a; a = d; id = g + c; } else if (d < b) b = d; } return vec4(sqrt(a), sqrt(b), id); }
+float edge(vec2 p){ // how far outside the stone we are: a hand-shaped block with soft, uneven sides
+  vec2 h = uSize * 0.5, c = p - h; float R = min(15.0, h.y * 0.66); vec2 q = abs(c) - (h - R - vec2(1.5, 2.0)); float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - R;
+  vec2 s = p + uSeed * 31.7; d += fb(s / 38.0, 2) * 8.5 + fb(s / 15.0, 2) * 3.4 + 0.4;
+  for (int i = 0; i < 6; i++){ float k = float(i); vec2 r = hash2(vec2(k * 3.1, uSeed)), at = vec2(r.x * uSize.x, r.y < 0.5 ? 0.0 : uSize.y); if (i < 2) at.x = i == 0 ? 0.0 : uSize.x; vec2 n = normalize(vec2(i == 0 ? -1.0 : i == 1 ? 1.0 : r.x - 0.5, sign(at.y - h.y) * (0.7 + r.y))); float cut = dot(p - at, n) + 2.2 + 3.0 * hash(vec2(k, uSeed + 5.0)); cut -= max(length((p - at) * vec2(1.0, 1.2)) - 9.0, 0.0) * 0.8; float m = max(2.2 - abs(d - cut), 0.0); d = max(d, cut) + m * m * 0.11; }
+  return d; }
+vec4 words(vec2 p){ return texture(uText, (p + uPad) / (uSize + 2.0 * uPad)); }
+float crack(vec2 s){ vec4 v = cells(s / 50.0 + vec2(fb(s / 15.0, 2), fb(s / 15.0 + 5.0, 2)) * 0.8); float w = 0.030 * smoothstep(0.035, 0.19, fb(s / 30.0 + 3.0, 2)); return w < 0.002 ? 0.0 : 1.0 - smoothstep(w * 0.75, w * 1.25, v.y - v.x); }
+float height(vec2 p, bool deep){ // broad planes, as if blocked in with a wide brush
+  vec2 s = p + uSeed * 31.7; float ins = deep ? 12.0 : -edge(p), e = clamp(ins / 10.5, 0.0, 1.0), calm = 1.0 - 0.8 * smoothstep(0.0, 0.42, words(p).b);
+  vec4 v = cells(s / vec2(27.0, 20.0) + vec2(fb(s / 22.0 + 2.0, 2), fb(s / 22.0 + 8.0, 2)) * 0.9); vec2 t = hash2(v.zw + 4.0) - 0.5, c = s / vec2(27.0, 20.0) - v.zw - 0.5;
+  return sqrt(1.0 - (1.0 - e) * (1.0 - e)) * 7.0 + (dot(c, t) * 7.5 + fb(s / 24.0, 2) * 8.0 + fb(s / 9.0 + 1.0, 2) * 2.2) * calm; }
+void main(){
+  vec2 p = vec2(gl_FragCoord.x, uView.y - gl_FragCoord.y) / uDpr - uPad, s = p + uSeed * 31.7; float d = edge(p), mask = smoothstep(0.5, -0.5, d), low = mask;
+  if (d > -7.0) for (int i = 1; i <= 4; i++) low = max(low, smoothstep(0.5, -0.5, edge(p - vec2(0.0, float(i) * 1.15)))); float shade = d < -7.0 ? 0.55 : 0.55 * smoothstep(4.5, -5.0, edge(p - vec2(0.0, 5.5))); if (low + shade < 0.004) { o = vec4(0); return; }
+  bool deep = d < -12.5; float E = 0.9, h = height(p, deep), hx = height(p + vec2(E, 0.0), deep) - h, hy = height(p + vec2(0.0, E), deep) - h; vec3 N = normalize(vec3(-hx / E, -hy / E, 1.15)), L = normalize(vec3(-0.45, -0.78, 0.6));
+  vec4 w = words(p); float cut = smoothstep(0.12, 0.70, w.r), keep = smoothstep(0.02, 0.42, w.b), ck = crack(s) * (1.0 - keep * 0.88), ckU = crack(s - vec2(0.0, 1.0)) * (1.0 - keep * 0.88);
+  // three painted tones with soft borders, and wide brush marks inside them
+  float brush = fb(vec2(s.x / 17.0, s.y / 5.0) + fb(s / 20.0, 2), 3), dif = dot(N, L) + brush * 0.16; float tone = smoothstep(0.30, 0.44, dif) * 0.5 + smoothstep(0.70, 0.84, dif) * 0.5; tone = mix(tone, clamp(dif, 0.0, 1.0), 0.32);
+  vec3 dk = mix(vec3(0.028, 0.045, 0.036), vec3(0.150, 0.128, 0.076), uTone), md = mix(vec3(0.074, 0.098, 0.076), vec3(0.335, 0.290, 0.180), uTone), lt = mix(vec3(0.165, 0.192, 0.140), vec3(0.600, 0.530, 0.345), uTone);
+  vec3 c = tone < 0.5 ? mix(dk, md, tone * 2.0) : mix(md, lt, tone * 2.0 - 1.0); c = mix(c, c * mix(vec3(0.92, 1.12, 0.86), vec3(0.94, 1.03, 0.82), uTone), smoothstep(0.0, 0.18, fb(s / 26.0 + 70.0, 2)));
+  c = mix(c, mix(md, lt, 0.35), keep * mix(0.35, 0.6, uTone)); if (uTone < 0.5) c *= 1.0 - 0.3 * keep;
+  c = mix(c, lt * 1.25, clamp(ckU - ck, 0.0, 1.0) * 0.6); c = mix(c, dk * 0.55, ck * 0.9); // a crack is one dark line and one lit edge
+  float rim = smoothstep(3.4, 1.0, -d) * smoothstep(0.0, 0.5, -N.y); c = mix(c, lt * 1.35, rim * 0.55); c = mix(c, dk * 0.7, smoothstep(3.0, 0.4, -d) * smoothstep(0.05, 0.5, N.y) * 0.7);
+  // moss: one soft carpet with a rounded edge, a light side and a few dabs
+  float up = 1.0 - p.y / uSize.y, mv = 0.5 + fb(s / 15.0 + 40.0, 3) * 0.75 + (up - 0.66) * 0.95 * uMoss + uMoss * 0.02 - keep * 0.6, m = smoothstep(0.66, 0.685, mv), dab = smoothstep(0.0, 0.26, fb(s / vec2(5.5, 3.6) + 60.0, 2)); vec3 mc = mix(vec3(0.060, 0.125, 0.022), vec3(0.150, 0.275, 0.042), smoothstep(0.68, 0.90, mv + up * 0.12)); mc = mix(mc, vec3(0.265, 0.410, 0.075), dab * 0.75 * smoothstep(0.68, 0.76, mv)); c *= 1.0 - 0.45 * smoothstep(0.60, 0.665, mv) * (1.0 - m); c = mix(c, mc, m);
+  float sh = clamp(w.r - words(p - vec2(0.55, 0.95)).r, 0.0, 1.0), lit = clamp(words(p - vec2(0.45, 0.85)).r - w.r, 0.0, 1.0); vec3 pale = vec3(0.90, 0.86, 0.66) * (1.0 - 0.42 * sh), dark = vec3(0.020, 0.013, 0.006); c *= 1.0 - mix(0.6, 0.0, uTone) * clamp(w.g * 2.0, 0.0, 1.0) * (1.0 - cut); c = mix(c, mix(pale, dark, uTone), cut); c = mix(c, lt * 1.3, lit * 0.6 * uTone * mask);
+  vec3 side = mix(dk * 0.75, md * 0.7, uTone * 0.35) * (1.0 + brush * 0.5); c = mix(side, c, mask); float A = low + (1.0 - low) * shade; c = pow(max(c, 0.0), vec3(1.0 / 2.0)); o = vec4(c * low, A); }`;
+
+
+const PAD = 11, cv = document.createElement('canvas'), gl = cv.getContext('webgl2', { alpha: true, premultipliedAlpha: true, preserveDrawingBuffer: true, antialias: false });
+const sh = (t, src) => { const s = gl.createShader(t); gl.shaderSource(s, src); gl.compileShader(s); return s; }, prog = gl.createProgram();
+gl.attachShader(prog, sh(gl.VERTEX_SHADER, VERT)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FRAG)); gl.linkProgram(prog); gl.useProgram(prog);
+gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.bindAttribLocation(prog, 0, 'a'); gl.linkProgram(prog); gl.useProgram(prog); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+const at = (n) => gl.getUniformLocation(prog, n); gl.bindTexture(gl.TEXTURE_2D, gl.createTexture()); for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.LINEAR); for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE);
+window.stone = (w, h, tone, moss, seed, dpr) => { // a calm band in the middle leaves room for the words
+  const W = Math.round((w + PAD * 2) * dpr), H = Math.round((h + PAD * 2) * dpr), t = document.createElement('canvas'); t.width = W; t.height = H; const c = t.getContext('2d'); c.fillStyle = '#000'; c.fillRect(0, 0, W, H); c.scale(dpr, dpr); c.filter = `blur(${4 * dpr}px)`; c.fillStyle = 'rgb(0,0,120)'; c.fillRect(PAD + 21, PAD + h / 2 - 9, w - 42, 15);
+  cv.width = W; cv.height = H; gl.viewport(0, 0, W, H); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, t);
+  gl.uniform2f(at('uSize'), w, h); gl.uniform2f(at('uView'), W, H); for (const [k, v] of [['uSeed', seed], ['uDpr', dpr], ['uPad', PAD], ['uMoss', moss], ['uTone', tone]]) gl.uniform1f(at(k), v); gl.drawArrays(gl.TRIANGLES, 0, 3); return cv.toDataURL('image/png'); };
+</script>
