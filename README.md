@@ -49,6 +49,7 @@ Almost everything is in [`js/projects.js`](js/projects.js): projects, articles, 
 - **New project:** add an entry to `projects`, a drawing with the same `id` in `js/carvings.js`, and a 960 x 600 screenshot at `img/<id>.jpg`.
 - **Credit a teammate:** add `with: ['Name']` to the project.
 - **New certificate link:** replace the course name in `training` with `['Course name', 'https://...']`.
+- **About:** the text is in `index.html`. The age updates itself (`age` in `js/main.js`).
 - **CV:** replace `files/Rayan_Bensalem_CV.pdf`.
 
 ## Structure
