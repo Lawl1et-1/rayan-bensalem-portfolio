@@ -28,8 +28,9 @@ A portfolio you walk through. The path goes from morning mist to moonlight and p
 - **A world made in code.** The trees, grass, stones, guardians and water are generated in the browser with Three.js and custom GLSL shaders. There are no 3D model files.
 - **Projects that draw themselves.** Each project has its own small animated carving on the stone.
 - **Made for phones too.** Scroll, swipe between projects, use the back button. Detail adapts to the speed of the device.
+- **A living pond.** Touch the water: it splashes, the koi dart away and dive, then come back to look. Every water sound is built from small ringing bubbles, live in the browser.
 - **Works without 3D.** If WebGL is missing, the same content appears over a painted background. Visitors who ask for less motion get gentle fades.
-- **Keyboard.** Arrow keys walk the path, `M` opens the map, `H` hides the text, `Esc` closes.
+- **Keyboard.** Arrow keys, `WASD` or `ZQSD` walk the path, `M` opens the map, `H` hides the text, `Esc` closes.
 
 Built with plain HTML, CSS and JavaScript, [Three.js](https://threejs.org) 0.170 and GLSL. No framework, no build step.
 
@@ -63,7 +64,7 @@ js/
   shaders.js        light, fog, wind, water and rock
   sculpt.js         the fox guardians and the water lilies
   stone.js          gives each button its stone
-  audio.js          forest sound, made in the browser
+  audio.js          the music and forest sounds, composed live in the browser
 img/                screenshots, painted maps, stones for the buttons
 files/              the CV
 tools/              redraws the button stones (python3 tools/stones.py)
